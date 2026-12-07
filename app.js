@@ -37,6 +37,11 @@ const ago = s => {
   return `${Math.round(min / 1440)}일 전`;
 };
 
+const dueMs = s => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], m[4] - 9, +m[5]) : NaN; };
+const ALERT_LABEL = { 0: '정각', 10: '10분 전', 30: '30분 전', 60: '1시간 전', 120: '2시간 전', 180: '3시간 전', 1440: '하루 전' };
+const dueLabel = m => { const x = /^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(m.due_at); const al = (m.alerts || []).map(a => ALERT_LABEL[a] || a + '분 전');
+  return (x ? `${+x[1]}/${+x[2]} ${x[3]}` : m.due_at) + (al.length ? ` · 알림 ${al.join(', ')}` : ''); };
+
 /* ---------- 데이터 ---------- */
 const company = id => S.cfg.companies.find(c => c.id === id);
 const mission = id => S.cfg.missions.find(m => m.id === id);
@@ -105,7 +110,8 @@ function cast() {
       const all = sortTodos(S.files.filter(fl).flatMap(doc => (doc.todos || []).map(t => ({ t, doc })))).filter(x => x.t.status !== 'done');
       const sz = (S.sizes._leaders || {})[c.art] || [280, 610];
       const ms = openMemos().filter(m => m.company === c.id);
-      return { key: c.id, co: c.id, img: c.leader, w: sz[0], h: sz[1], label: c.label, short: c.label, tags: [],
+      const hh = 1000 * (c.height || 0.75); // 키 = 수익 순 (설정의 height)
+      return { key: c.id, co: c.id, img: c.leader, w: Math.round(sz[0] / sz[1] * hh), h: Math.round(hh), label: c.label, short: c.short || c.label, tags: [],
         open: all.length + ms.length, need: n.needs_approval, top: all[0]?.t.title || (ms[0] && '📜 ' + ms[0].text), name: `${c.label} 대표` };
     });
   }
@@ -217,9 +223,9 @@ function layout() {
   row.classList.toggle('others', !!S.route.sel);
   const els = [...row.children];
   const panelW = (!mob && S.route.sel) ? 400 : 0, usable = sw - panelW;
-  const place = (list, maxFrac, bottom, pad, stagger) => {
+  const place = (list, maxFrac, bottom, pad, stagger, refH) => {
     if (!list.length) return;
-    const maxH = Math.max(...list.map(e => +e.dataset.h));
+    const maxH = refH || Math.max(...list.map(e => +e.dataset.h));
     const sumW = list.reduce((s, e) => s + +e.dataset.w, 0);
     let k = rh * maxFrac / maxH;
     const minGap = mob ? -6 : 4;
@@ -246,8 +252,9 @@ function layout() {
   const n = els.length;
   if (mob) {
     const top = n === 10 ? 5 : Math.ceil(n / 2);
-    place(els.slice(0, top), n === 10 ? 0.36 : 0.4, rh * (n === 10 ? 0.57 : 0.55), 8, false);
-    place(els.slice(top), n === 10 ? 0.38 : 0.42, rh * 0.05, n === 10 ? 8 : 30, false);
+    const refH = S.route.view === 'hall' ? Math.max(...els.map(e => +e.dataset.h)) : undefined; // 키 비율 유지
+    place(els.slice(0, top), n === 10 ? 0.36 : 0.4, rh * (n === 10 ? 0.57 : 0.55), 8, false, refH);
+    place(els.slice(top), n === 10 ? 0.38 : 0.42, rh * 0.05, n === 10 ? 8 : 30, false, refH && refH * 0.95);
   } else {
     const big = S.route.view === 'hall' ? 0.9 : 0.86;
     place(els, S.route.sel ? 0.8 : big, rh * 0.1, n <= 7 ? 70 : 36, n > 7);
@@ -277,17 +284,18 @@ function renderPanel() {
 function memoStrip(co, mi) {
   const ms = openMemos().filter(m => m.company === co && m.mission === mi);
   if (!ms.length) return '';
-  return `<div class="mstrip"><b>📜 남긴 메모 ${ms.length}</b>${ms.slice(0, 3).map(m => `<div>${esc(m.text)} <small>${esc(ago(m.created_at))}</small></div>`).join('')}</div>`;
+  return `<div class="mstrip"><b>📜 맡은 메모 ${ms.length} · 마무리할 때까지 숫자가 남습니다</b><ul class="list">${ms.map(memoHTML).join('')}</ul></div>`;
 }
 
 function todoHTML(t, doc, withCo = false) {
   const cls = { needs_approval: 'w', done: 'd', parked: 'p' }[t.status] || '';
   const key = `${doc._path}#${t.id}`;
-  const dec = t.decision ? `<div class="dec ${t.decision.result === 'parked' ? 'pk' : ''}">${t.decision.result === 'approved' ? '✔ 승인함' : '⏸ 보류함'} · ${esc(t.decision.at)}${t.decision.note ? ' · ' + esc(t.decision.note) : ''}</div>` : '';
+  const dec = t.decision ? `<div class="dec ${t.decision.result === 'parked' ? 'pk' : ''}">${{ approved: '✔ 승인함', parked: '⏸ 보류함', done: '🏁 마무리함' }[t.decision.result] || ''} · ${esc(t.decision.at)}${t.decision.note ? ' · ' + esc(t.decision.note) : ''}</div>` : '';
   const btn = [];
   if (t.status === 'needs_approval') btn.push(`<button class="sb go" data-act="approve" data-k="${esc(key)}">승인</button>`);
   if (t.status === 'needs_approval' || t.status === 'working') btn.push(`<button class="sb" data-act="park" data-k="${esc(key)}">보류</button>`);
   if (t.prev_status) btn.push(`<button class="sb" data-act="undo" data-k="${esc(key)}">되돌리기</button>`);
+  if (t.status !== 'done') btn.push(`<button class="sb fin" data-act="finish" data-k="${esc(key)}">🏁 마무리</button>`);
   btn.push(`<button class="sb" data-act="memo" data-k="${esc(key)}">메모</button>`);
   if (t.target_url || t.local_path) btn.push(`<button class="sb" data-act="open" data-k="${esc(key)}">작업 창 열기</button>`);
   const acc = account(doc.account), c = company(doc.company), m = mission(doc.mission);
@@ -340,8 +348,9 @@ function renderLedger() {
 function memoHTML(m) {
   const c = company(m.company), mi = mission(m.mission);
   return `<li class="memo ${m.done ? 'd' : ''}"><div class="h"><span class="dot m"></span><span><span class="t">${esc(m.text)}</span>
-    <span class="meta">${c ? `<span class="co" style="${chip(c)}">${esc(c.label)}</span> ` : ''}${mi ? esc(mi.label) + ' · ' : ''}${m.device && device(m.device) ? esc(device(m.device).label) + ' · ' : ''}${esc(ago(m.created_at))}</span></span>
-    <button class="sb" data-memodone="${esc(m.id)}">${m.done ? '되살리기' : '완료'}</button></div></li>`;
+    <span class="meta">${c ? `<span class="co" style="${chip(c)}">${esc(c.label)}</span> ` : ''}${mi ? esc(mi.label) + ' · ' : ''}${m.device && device(m.device) ? esc(device(m.device).label) + ' · ' : ''}${esc(ago(m.created_at))}</span>
+    ${m.due_at ? `<span class="due ${dueMs(m.due_at) < Date.now() && !m.done ? 'late' : ''}">⏰ ${esc(dueLabel(m))}</span>` : ''}</span>
+    <button class="sb ${m.done ? '' : 'fin'}" data-memodone="${esc(m.id)}">${m.done ? '되살리기' : '🏁 마무리'}</button></div></li>`;
 }
 
 /* ---------- 저장 ---------- */
@@ -350,11 +359,12 @@ function mutateTodo(kind, t) {
   if (kind === 'approve') { if (t.status !== 'needs_approval') return false; t.prev_status = t.status; t.status = 'working'; t.decision = { result: 'approved', at, by: 'owner' }; }
   else if (kind === 'park') { if (t.status === 'parked' || t.status === 'done') return false; t.prev_status = t.status; t.status = 'parked'; t.decision = { result: 'parked', at, by: 'owner' }; }
   else if (kind === 'undo') { if (!t.prev_status) return false; t.status = t.prev_status; delete t.prev_status; delete t.decision; }
+  else if (kind === 'finish') { if (t.status === 'done') return false; t.prev_status = t.status; t.status = 'done'; t.decision = { result: 'done', at, by: 'owner' }; }
   else if (kind === 'pin') { t.pinned = !t.pinned; }
   else return false;
   return true;
 }
-const ACT_MSG = { approve: '승인', park: '보류', undo: '되돌리기', pin: '고정' };
+const ACT_MSG = { approve: '승인', park: '보류', undo: '되돌리기', pin: '고정', finish: '마무리' };
 
 async function act(kind, key) {
   const [path, id] = key.split('#');
@@ -383,7 +393,7 @@ async function act(kind, key) {
     toast(changed ? doneMsg(kind, t) + ' · GitHub에 저장됨' : '그 사이 AI가 상태를 바꿨습니다. 최신 내용을 확인하세요', 2200);
   });
 }
-const doneMsg = (k, t) => ({ approve: '승인했습니다', park: '보류했습니다', undo: '되돌렸습니다', pin: t.pinned ? '위에 고정했습니다' : '고정을 풀었습니다' }[k]);
+const doneMsg = (k, t) => ({ finish: '마무리했습니다 🏁', approve: '승인했습니다', park: '보류했습니다', undo: '되돌렸습니다', pin: t.pinned ? '위에 고정했습니다' : '고정을 풀었습니다' }[k]);
 
 async function withBusy(fn) {
   if (S.busy) return; S.busy = true; document.body.classList.add('busy');
@@ -402,25 +412,78 @@ function openMemo(co, mi, t) {
   fillSelect($('#memoCo'), S.cfg.companies, co, '회사 없음');
   fillSelect($('#memoMi'), S.cfg.missions, mi, '임무 없음');
   $('#memoTitle').textContent = t ? `메모 · ${t.title}` : '메모 남기기';
-  $('#memoText').value = ''; $('#memoGuess').textContent = '';
+  $('#memoText').value = ''; $('#memoGuess').textContent = ''; $('#memoDue').value = ''; $('#memoAlerts').hidden = true;
+  $('#memoA1').value = '60'; $('#memoA2').value = '10';
   $('#memoDlg').showModal();
   setTimeout(() => $('#memoText').focus(), 60);
 }
-$('#memoDlg').addEventListener('close', async () => {
-  const text = $('#memoText').value.trim();
-  if ($('#memoDlg').returnValue !== 'ok' || !text) return;
-  const bad = secretCheck(text); if (bad) return toast(`${bad}처럼 보이는 내용은 저장하지 않습니다`, 3000);
-  const created = nowKST();
-  const id = created.replace(/\D/g, '').slice(0, 12).replace(/^(\d{8})/, '$1-') + '-' + Math.random().toString(36).slice(2, 6);
-  const memo = { text: memoCtx?.t ? `[${memoCtx.t.title}] ${text}` : text, company: $('#memoCo').value || null,
-    mission: $('#memoMi').value || guessMission(text) || 'other', device: myDevice(), created_at: created, done: false };
-  const who = memo.company && memo.mission ? `${company(memo.company)?.label || ''} ${charName(memo.company, memo.mission)}(${mission(memo.mission)?.label}) 담당으로 배정했습니다` : '메모를 남겼습니다';
-  if (S.mode === 'demo') { S.memos.unshift({ id, ...memo }); toast(who + ' (예시 화면 · 저장 안 됨)', 2600); return render(); }
+// 한 메모에 일이 여러 개면 나눠서 각자 맞는 캐릭터에게
+function planMemos() {
+  const text = $('#memoText').value.trim(); if (!text) return [];
+  const fixed = $('#memoMi').value, prefix = memoCtx?.t ? `[${memoCtx.t.title}] ` : '';
+  let head = '', body = text;
+  const c = /^([^:：\n]{2,40})[:：]\s*([\s\S]+)$/.exec(text); if (c) { head = c[1].trim(); body = c[2]; }
+  const parts = fixed ? [] : body.split(/\n+|[,，;]|\s*(?:그리고|그리고요|또|첫째|둘째|셋째|넷째|다섯째)\s+|\s\d+[.)]\s|·/).map(x => x.trim()).filter(x => x.length >= 3);
+  const one = [{ text: prefix + text, mission: fixed || guessMission(text) || 'other' }];
+  if (parts.length < 2) return one;
+  const list = parts.map(p => ({ text: prefix + (head ? `[${head}] ` : '') + p, mission: guessMission(p) || guessMission(head) || 'other' }));
+  return new Set(list.map(x => x.mission)).size > 1 ? list : one;
+}
+function memoDue() {
+  const v = $('#memoDue').value; if (!v) return {};
+  const alerts = [$('#memoA1').value, $('#memoA2').value].filter(x => x !== '').map(Number);
+  return { due_at: v.replace('T', ' ').slice(0, 16) + ' KST', alerts: [...new Set(alerts)] };
+}
+function showPlan() {
+  const p = planMemos(), co = $('#memoCo').value;
+  $('#memoGuess').textContent = !p.length ? '' : p.length > 1 ? `→ ${p.length}명에게 나눠 배정: ${p.map(x => `${mission(x.mission).label}(${charName(co, x.mission)})`).join(' · ')}`
+    : $('#memoMi').value ? '' : `→ 자동 배정: ${mission(p[0].mission).label} (${charName(co, p[0].mission)})`;
+}
+// 캘린더 파일(.ics): 휴대폰 기본 캘린더가 알림을 확실히 울려 준다
+function icsFor(memos) {
+  const z = n => String(n).padStart(2, '0');
+  const utc = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}${z(d.getUTCMonth() + 1)}${z(d.getUTCDate())}T${z(d.getUTCHours())}${z(d.getUTCMinutes())}00Z`; };
+  const escI = s => String(s).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const m0 = memos[0], start = dueMs(m0.due_at), co = company(m0.company);
+  const summary = (co ? co.label + ' · ' : '') + (memos.length > 1 ? (/^\[([^\]]+)\]/.exec(m0.text)?.[1] || `할 일 ${memos.length}건`) : m0.text.replace(/^\[[^\]]+\]\s*/, ''));
+  const desc = memos.map(m => `- ${m.text.replace(/^\[[^\]]+\]\s*/, '')} (${mission(m.mission)?.label || ''})`).join('\n') + '\nAI Deck Office';
+  const al = (m0.alerts || []).map(a => `BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${escI(summary)}\r\nTRIGGER:-PT${a}M\r\nEND:VALARM`).join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AI Deck Office//KO', 'BEGIN:VEVENT', `UID:${m0.id}@ai-deck`, `DTSTAMP:${utc(Date.now())}`,
+    `DTSTART:${utc(start)}`, `DTEND:${utc(start + 3600e3)}`, `SUMMARY:${escI(summary)}`, `DESCRIPTION:${escI(desc)}`, al, 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+}
+function saveIcs(memos) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([icsFor(memos)], { type: 'text/calendar' }));
+  a.download = 'ai-deck-알림.ics'; document.body.appendChild(a); a.click(); a.remove();
+}
+$('#memoDlg form').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'ok') return;
+  const plan = planMemos(); if (!plan.length) return;
+  const bad = secretCheck($('#memoText').value); if (bad) return toast(`${bad}처럼 보이는 내용은 저장하지 않습니다`, 3000);
+  const created = nowKST(), due = memoDue(), co = $('#memoCo').value || null;
+  const memos = plan.map(p => ({ id: created.replace(/\D/g, '').slice(0, 12).replace(/^(\d{8})/, '$1-') + '-' + Math.random().toString(36).slice(2, 6),
+    text: p.text, company: co, mission: p.mission, device: myDevice(), created_at: created, done: false, ...due }));
+  if (due.due_at && $('#memoCal').checked) saveIcs(memos); // 누른 순간에 바로 (아이폰은 이때만 허용)
+  const who = memos.length > 1 ? `${memos.length}명에게 나눠 배정했습니다` : co ? `${company(co).label} ${charName(co, memos[0].mission)}(${mission(memos[0].mission).label}) 담당으로 배정했습니다` : '메모를 남겼습니다';
+  if (S.mode === 'demo') { memos.forEach(m => S.memos.unshift(m)); toast(who + ' (예시 화면 · 저장 안 됨)', 2800); return render(); }
   await withBusy(async () => {
-    await S.store.put(`memos/${id}.json`, memo, `deck: 메모 — ${text.slice(0, 40)}`);
-    syncFromCache(); toast(who + ' · GitHub에 저장됨', 2600);
+    for (const { id, ...m } of memos) await S.store.put(`memos/${id}.json`, m, `deck: 메모 — ${m.text.slice(0, 40)}`);
+    syncFromCache(); toast(who + ' · GitHub에 저장됨', 2800);
   });
 });
+// 화면이 열려 있는 동안의 알림 (확실한 알림은 캘린더가 담당)
+function checkAlerts() {
+  const fired = LS.get('deck.fired', {}), now = Date.now();
+  openMemos().forEach(m => (m.alerts || []).forEach(a => {
+    const k = `${m.id}:${a}`, t = dueMs(m.due_at) - a * 60000;
+    if (fired[k] || !(now >= t && now - t < 30 * 60000)) return;
+    fired[k] = 1; const msg = `⏰ ${ALERT_LABEL[a] || a + '분 전'} · ${m.text}`;
+    toast(msg, 8000);
+    try { if (window.Notification && Notification.permission === 'granted') new Notification('AI Deck Office', { body: msg }); } catch { /* 무시 */ }
+  }));
+  LS.set('deck.fired', fired);
+}
+setInterval(checkAlerts, 30000);
 function renderMemoList() {
   const f = S.memoFilter;
   $('#memoFilter').innerHTML = [['open', '남은 메모'], ['done', '완료한 메모'], ['all', '전체']].map(([k, l]) => `<button data-mf="${k}" class="${k === f ? 'on' : ''}">${l}</button>`).join('');
@@ -645,7 +708,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.closest('[data-dlg-close]')) return t.closest('dialog').close();
-  if (t.closest('[data-quickmemo]')) { const co = S.route.view === 'co' ? S.route.id : (S.route.sel || '').split(':')[0] || ''; const mi = S.route.view === 'mission' ? S.route.id : ''; openMemo(co, mi, null); return $('#memoMic').click(); }
+  const qm = t.closest('[data-quickmemo]'); if (qm) { const co = S.route.view === 'co' ? S.route.id : (S.route.sel || '').split(':')[0] || ''; const mi = S.route.view === 'mission' ? S.route.id : ''; openMemo(co, mi, null); if (qm.dataset.quickmemo === 'voice') $('#memoMic').click(); return; }
   if (t.closest('[data-newmemo]')) { $('#memosDlg').close(); const [co, mi] = (S.route.sel || '').split(':'); return openMemo(S.route.view === 'co' ? S.route.id : co, mi, null); }
   const mf = t.closest('[data-mf]'); if (mf) { S.memoFilter = mf.dataset.mf; return renderMemoList(); }
   const md = t.closest('[data-memodone]'); if (md) return toggleMemo(md.dataset.memodone);
@@ -653,10 +716,10 @@ document.addEventListener('click', e => {
   if (t.closest('#back')) return go('hall');
 });
 $('#regText').addEventListener('input', checkRegister);
-$('#memoText').addEventListener('input', () => {
-  const g = !$('#memoMi').value && guessMission($('#memoText').value);
-  $('#memoGuess').textContent = g ? `→ 자동 배정: ${mission(g).label} (${charName($('#memoCo').value, g)})` : '';
-});
+$('#memoText').addEventListener('input', showPlan);
+$('#memoMi').addEventListener('change', showPlan); $('#memoCo').addEventListener('change', showPlan);
+$('#memoDue').addEventListener('change', () => { const on = !!$('#memoDue').value; $('#memoAlerts').hidden = !on;
+  if (on && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); });
 let rec = null;
 $('#memoMic').addEventListener('click', () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
