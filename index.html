@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#0b0908">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI Deck">
+<meta name="robots" content="noindex,nofollow">
 <title>AI Deck Office</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,25 +18,82 @@
   <div class="bg" id="bg"></div>
   <div class="bg next" id="bg2"></div>
   <header class="top">
-    <button class="back" id="back" aria-label="길드 홀로">◀ 길드 홀</button>
+    <button class="back" id="back" aria-label="길드 홀로">◀ <span>길드 홀</span></button>
     <div class="crest" id="crest"></div>
     <div class="house"><h1 id="title">AI DECK</h1><p id="sub"></p></div>
     <div class="tally" id="tally"></div>
+    <div class="tools">
+      <button class="tool" data-open="memos" title="메모 목록">📜<em id="memoCount"></em></button>
+      <button class="tool" data-open="reg" title="AI 결과 붙여넣기 등록">＋</button>
+      <button class="tool" data-open="set" title="GitHub 연결 설정">⚙<i id="connDot"></i></button>
+    </div>
   </header>
-  <nav class="houses" id="houses" aria-label="회사 바꾸기"></nav>
+  <nav class="views" id="views" aria-label="보기 전환">
+    <button data-view="hall">길드 홀</button>
+    <button data-view="all">전체</button>
+    <button data-view="mission">임무별</button>
+    <button data-view="device">이 PC</button>
+  </nav>
+  <nav class="houses" id="houses" aria-label="회사·임무 고르기"></nav>
   <div class="row" id="row"></div>
+  <section class="ledger" id="ledger" aria-live="polite"></section>
   <aside class="panel" id="panel" aria-live="polite"></aside>
   <div class="mode" id="mode"></div>
   <div class="toast" id="toast" role="status"></div>
 </div>
+
 <dialog class="dlg" id="memoDlg">
   <form method="dialog">
     <div class="eye">MEMO</div>
     <h2 id="memoTitle">메모 남기기</h2>
+    <div class="fld2">
+      <label>회사<select id="memoCo"></select></label>
+      <label>임무<select id="memoMi"></select></label>
+    </div>
     <textarea id="memoText" rows="4" placeholder="AI에게 전할 말이나 나중에 볼 메모 (비밀번호·키·고객 개인정보는 쓰지 마세요)"></textarea>
-    <div class="acts"><button class="btn" value="cancel">취소</button><button class="btn go" value="ok" id="memoOk">남기기</button></div>
+    <div class="acts"><button class="btn" value="cancel">취소</button><button class="btn go" value="ok">남기기</button></div>
   </form>
 </dialog>
+
+<dialog class="dlg wide" id="memosDlg">
+  <div class="eye">MEMOS</div>
+  <h2>메모 목록</h2>
+  <div class="seg" id="memoFilter"></div>
+  <ul class="list" id="memoList"></ul>
+  <div class="acts"><button class="btn" data-dlg-close>닫기</button><button class="btn go" data-newmemo>새 메모</button></div>
+</dialog>
+
+<dialog class="dlg wide" id="regDlg">
+  <div class="eye">REGISTER</div>
+  <h2>AI 결과 붙여넣기 등록</h2>
+  <p class="hint">AI가 답변 끝에 출력한 상태 JSON을 그대로 붙여넣으세요. 여러 개(배열)도 됩니다. 같은 id의 할 일은 새 내용으로 바뀌고, 새 id는 추가됩니다.</p>
+  <textarea id="regText" rows="9" spellcheck="false" placeholder='{"company":"tmk","mission":"marketing","agent_tool":"ChatGPT","account":"gpt-1","todos":[...]}'></textarea>
+  <div id="regOut" class="regout"></div>
+  <div class="acts"><button class="btn" data-dlg-close>닫기</button><button class="btn go" id="regGo" disabled>등록</button></div>
+</dialog>
+
+<dialog class="dlg wide" id="setDlg">
+  <div class="eye">CONNECTION</div>
+  <h2>GitHub 연결</h2>
+  <p class="hint">토큰은 <b>이 기기의 브라우저에만</b> 저장되고 저장소나 코드에는 들어가지 않습니다. 기기마다 한 번씩 넣어 주세요.</p>
+  <div class="fld2">
+    <label>GitHub 아이디<input id="ghOwner" autocomplete="off" spellcheck="false"></label>
+    <label>저장소 이름<input id="ghRepo" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <label class="fld">접근 토큰 (fine-grained, Contents 읽기·쓰기)
+    <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_로 시작">
+  </label>
+  <label class="fld">이 기기는<select id="myDevice"></select></label>
+  <div id="setOut" class="regout"></div>
+  <div class="acts three">
+    <button class="btn" id="ghForget">연결 끊기</button>
+    <button class="btn" id="ghTest">연결 시험</button>
+    <button class="btn go" id="ghSave">저장하고 연결</button>
+  </div>
+  <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">토큰 만들기 페이지 열기 ↗</a> · <button class="linkbtn" data-dlg-close>닫기</button></p>
+</dialog>
+
+<script src="github.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
