@@ -128,7 +128,7 @@ function render() {
     document.title = `${c.label} · AI Deck Office`;
     setBackground(c.lobby);
     $('#crest').innerHTML = crest(c); $('#title').textContent = c.label;
-    $('#sub').textContent = `${c.color_name} · 임무 담당 10명 · 캐릭터를 누르면 할 일이 열립니다`;
+    $('#sub').textContent = `임무 담당 10명 · 캐릭터를 누르면 할 일이 열립니다`;
     n = counts(f => f.company === id);
   } else {
     document.title = 'AI Deck Office';
@@ -199,7 +199,7 @@ function heroHTML(h, i) {
   const c = company(h.co);
   return `<button class="${cls}" data-key="${esc(h.key)}" data-w="${h.w}" data-h="${h.h}" style="--d:${(i * 0.07).toFixed(2)}s;--bd:${(3.8 + (i % 4) * 0.35).toFixed(2)}s;--bdl:-${(i * 0.53).toFixed(2)}s;--hc:${c.colors.main};--ha:${c.colors.accent}" aria-label="${esc(h.label)} (${esc(h.name)}) 할 일 ${h.open}건${h.need ? ', 승인 ' + h.need + '건' : ''}">
     ${bal}<span class="fig"><img src="${h.img}" alt="${esc(h.name)}" draggable="false" loading="eager"></span>
-    <span class="plate"><b data-full="${esc(h.label)}" data-short="${esc(h.short)}">${esc(h.label)}</b>${hall ? `<small>${esc(c.color_name)}</small>` : ''}${h.tags.map(a => `<span style="--c:${a.color}">${esc(a.short)}</span>`).join('')}</span>
+    <span class="plate"><b data-full="${esc(h.label)}" data-short="${esc(h.short)}">${esc(h.label)}</b>${h.tags.map(a => `<span style="--c:${a.color}">${esc(a.short)}</span>`).join('')}</span>
   </button>`;
 }
 
