@@ -38,7 +38,7 @@ const ago = s => {
 };
 
 const dueMs = s => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], m[4] - 9, +m[5]) : NaN; };
-const ALERT_LABEL = { 0: '정각', 10: '10분 전', 30: '30분 전', 60: '1시간 전', 120: '2시간 전', 180: '3시간 전', 1440: '하루 전' };
+const ALERT_LABEL = { 0: '정각', 5: '5분 전', 10: '10분 전', 30: '30분 전', 60: '1시간 전', 120: '2시간 전', 180: '3시간 전', 1440: '하루 전' };
 const dueLabel = m => { const x = /^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(m.due_at); const al = (m.alerts || []).map(a => ALERT_LABEL[a] || a + '분 전');
   return (x ? `${+x[1]}/${+x[2]} ${x[3]}` : m.due_at) + (al.length ? ` · 알림 ${al.join(', ')}` : ''); };
 
@@ -76,6 +76,17 @@ function guessMission(text) {
   return best;
 }
 const openMemos = () => S.memos.filter(m => !m.done);
+
+// 임무 캐릭터 그림: 기본 10명은 characters/, 새 임무는 그 회사 대표의 다른 의상(outfits)
+function charArt(c, mi) {
+  const m = mission(mi) || {};
+  if (m.outfit) {
+    const k = `${c.art}-${m.outfit}`, o = (S.sizes._outfits || {})[k];
+    if (o) return { img: `assets/leaders/outfits/${k}.webp`, size: o };
+    mi = m.fallback || 'spare';
+  }
+  return { img: `assets/characters/${c.art}/${mi}.webp`, size: (S.sizes[c.art] || {})[mi] || [260, 620] };
+}
 
 /* ---------- 문장(紋章) ---------- */
 function crest(c) {
@@ -118,8 +129,8 @@ function cast() {
   const list = view === 'co' ? S.cfg.missions.map(m => [id, m.id]) : S.cfg.companies.map(c => [c.id, id]);
   return list.map(([co, mi]) => {
     const h = hero(co, mi), c = company(co), m = mission(mi);
-    const sz = (S.sizes[c.art] || {})[mi] || [260, 620];
-    return { key: `${co}:${mi}`, co, mi, img: `assets/characters/${c.art}/${mi}.webp`, w: sz[0], h: sz[1],
+    const art = charArt(c, mi), sz = art.size;
+    return { key: `${co}:${mi}`, co, mi, img: art.img, w: sz[0], h: sz[1],
       label: view === 'co' ? m.label : c.label, short: view === 'co' ? (SHORT[mi] || m.label) : c.label,
       tags: h.accs.map(a => account(a)), open: h.open.length + h.memos.length, need: h.need.length,
       top: (h.need[0] || h.open[0])?.t.title || (h.memos[0] && '📜 ' + h.memos[0].text), name: charName(co, mi) };
@@ -240,7 +251,7 @@ function layout() {
       e.style.bottom = bottom + 'px';
       e.querySelector('img').style.setProperty('--h', h + 'px');
       const bal = e.querySelector('.bal');
-      const up = stagger && bal ? ((idx++ % 2) ? 46 : 0) : 0;
+      const up = stagger && bal ? ((idx++ % 2) ? (mob ? 30 : 46) : 0) : 0;
       e.style.setProperty('--up', up + 'px');
       if (bal) { // 말풍선이 화면 밖으로 나가지 않게
         const cx = x + w / 2, bw = bal.offsetWidth || 100, edge = 8;
@@ -253,11 +264,17 @@ function layout() {
   if (mob) {
     const top = n === 10 ? 5 : Math.ceil(n / 2);
     const refH = S.route.view === 'hall' ? Math.max(...els.map(e => +e.dataset.h)) : undefined; // 키 비율 유지
-    place(els.slice(0, top), n === 10 ? 0.36 : 0.4, rh * (n === 10 ? 0.57 : 0.55), 8, false, refH);
-    place(els.slice(top), n === 10 ? 0.38 : 0.42, rh * 0.05, n === 10 ? 8 : 30, false, refH && refH * 0.95);
+    const many = n >= 10;
+    place(els.slice(0, top), many ? 0.34 : 0.4, rh * (many ? 0.58 : 0.55), 6, many, refH);
+    place(els.slice(top), many ? 0.36 : 0.42, rh * 0.04, many ? 6 : 30, many, refH && refH * 0.95);
   } else {
     const big = S.route.view === 'hall' ? 0.9 : 0.86;
-    place(els, S.route.sel ? 0.8 : big, rh * 0.1, n <= 7 ? 70 : 36, n > 7);
+    if (n > 10) { // 임무가 많으면 앞뒤 두 줄
+      const back = els.filter((_, i) => i % 2 === 1), front = els.filter((_, i) => i % 2 === 0);
+      place(back, 0.5, rh * 0.42, 60, false);
+      place(front, S.route.sel ? 0.5 : 0.56, rh * 0.02, 30, false);
+      back.forEach(e => e.style.zIndex = 1); front.forEach(e => e.style.zIndex = 2);
+    } else place(els, S.route.sel ? 0.8 : big, rh * 0.1, n <= 7 ? 70 : 36, n > 7);
   }
   els.forEach(e => e.classList.toggle('sel', e.dataset.key === S.route.sel));
 }
@@ -413,7 +430,7 @@ function openMemo(co, mi, t) {
   fillSelect($('#memoMi'), S.cfg.missions, mi, '임무 없음');
   $('#memoTitle').textContent = t ? `메모 · ${t.title}` : '메모 남기기';
   $('#memoText').value = ''; $('#memoGuess').textContent = ''; $('#memoDue').value = ''; $('#memoAlerts').hidden = true;
-  $('#memoA1').value = '60'; $('#memoA2').value = '10';
+  $('#memoA1').value = '1440'; $('#memoA2').value = '120'; $('#memoA3').value = '5';
   $('#memoDlg').showModal();
   setTimeout(() => $('#memoText').focus(), 60);
 }
@@ -431,7 +448,7 @@ function planMemos() {
 }
 function memoDue() {
   const v = $('#memoDue').value; if (!v) return {};
-  const alerts = [$('#memoA1').value, $('#memoA2').value].filter(x => x !== '').map(Number);
+  const alerts = [$('#memoA1').value, $('#memoA2').value, $('#memoA3').value].filter(x => x !== '').map(Number);
   return { due_at: v.replace('T', ' ').slice(0, 16) + ' KST', alerts: [...new Set(alerts)] };
 }
 function showPlan() {
