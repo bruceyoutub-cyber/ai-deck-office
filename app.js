@@ -194,8 +194,8 @@ function renderCast() {
 function heroHTML(h, i) {
   const hall = S.route.view === 'hall';
   const cls = ['hero', 'enter', h.open ? '' : 'idle', h.need ? 'need' : '', hall ? 'leader' : '', S.route.sel === h.key ? 'sel' : ''].filter(Boolean).join(' ');
-  const bal = h.open ? `<span class="bal${h.need ? ' w' : ''}"><i><span>${h.need ? '승인 ' + h.need : '할 일'}</span><span>${h.open}</span></i>${h.top ? `<em>${esc(h.top)}</em>` : ''}</span>`
-    : hall ? '<span class="bal calm"><i><span>조용함</span><span>0</span></i></span>' : '';
+  const bal = h.open ? `<span class="bal${h.need ? ' w' : ''}"><i><span>${h.need ? '승인 ' + h.need : '할 일'}</span><span>${h.need ? '/ ' + h.open + '건' : h.open + '건'}</span></i>${h.top ? `<em>${esc(h.top)}</em>` : ''}</span>`
+    : hall ? '<span class="bal calm"><i><span>조용함</span><span>0건</span></i></span>' : '';
   const c = company(h.co);
   return `<button class="${cls}" data-key="${esc(h.key)}" data-w="${h.w}" data-h="${h.h}" style="--d:${(i * 0.07).toFixed(2)}s;--bd:${(3.8 + (i % 4) * 0.35).toFixed(2)}s;--bdl:-${(i * 0.53).toFixed(2)}s;--hc:${c.colors.main};--ha:${c.colors.accent}" aria-label="${esc(h.label)} (${esc(h.name)}) 할 일 ${h.open}건${h.need ? ', 승인 ' + h.need + '건' : ''}">
     ${bal}<span class="fig"><img src="${h.img}" alt="${esc(h.name)}" draggable="false" loading="eager"></span>
