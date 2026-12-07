@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0908">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AI Deck Office</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="bg" id="bg"></div>
+  <div class="bg next" id="bg2"></div>
+  <header class="top">
+    <button class="back" id="back" aria-label="길드 홀로">◀ 길드 홀</button>
+    <div class="crest" id="crest"></div>
+    <div class="house"><h1 id="title">AI DECK</h1><p id="sub"></p></div>
+    <div class="tally" id="tally"></div>
+  </header>
+  <nav class="houses" id="houses" aria-label="회사 바꾸기"></nav>
+  <div class="row" id="row"></div>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+  <div class="mode" id="mode"></div>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+<dialog class="dlg" id="memoDlg">
+  <form method="dialog">
+    <div class="eye">MEMO</div>
+    <h2 id="memoTitle">메모 남기기</h2>
+    <textarea id="memoText" rows="4" placeholder="AI에게 전할 말이나 나중에 볼 메모 (비밀번호·키·고객 개인정보는 쓰지 마세요)"></textarea>
+    <div class="acts"><button class="btn" value="cancel">취소</button><button class="btn go" value="ok" id="memoOk">남기기</button></div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
