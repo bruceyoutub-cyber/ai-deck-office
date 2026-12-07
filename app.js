@@ -54,7 +54,8 @@ function hero(co, mi) {
   const todos = sortTodos(docs.flatMap(doc => (doc.todos || []).map(t => ({ t, doc }))));
   const open = todos.filter(x => x.t.status !== 'done');
   const need = open.filter(x => x.t.status === 'needs_approval');
-  return { co, mi, docs, todos, open, need, accs: [...new Set(docs.map(d => d.account))] };
+  const memos = openMemos().filter(m => m.company === co && m.mission === mi);
+  return { co, mi, docs, todos, open, need, memos, accs: [...new Set(docs.map(d => d.account))] };
 }
 function counts(filter = () => true) {
   const c = { needs_approval: 0, working: 0, parked: 0, done: 0 };
@@ -64,6 +65,11 @@ function counts(filter = () => true) {
 const chip = c => { const h = c.colors.main.replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
   const l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
   return `--c:${c.colors.main};--a:${c.colors.accent};--t:${l > 0.6 ? '#2a2118' : '#fff'}`; };
+function guessMission(text) {
+  const t = String(text).toLowerCase(); let best = null, score = 0;
+  S.cfg.missions.forEach(m => { const n = (m.keywords || []).filter(k => t.includes(String(k).toLowerCase())).reduce((a, k) => a + k.length, 0); if (n > score) { score = n; best = m.id; } });
+  return best;
+}
 const openMemos = () => S.memos.filter(m => !m.done);
 
 /* ---------- 문장(紋章) ---------- */
@@ -98,8 +104,9 @@ function cast() {
       const fl = f => f.company === c.id, n = counts(fl);
       const all = sortTodos(S.files.filter(fl).flatMap(doc => (doc.todos || []).map(t => ({ t, doc })))).filter(x => x.t.status !== 'done');
       const sz = (S.sizes._leaders || {})[c.art] || [280, 610];
+      const ms = openMemos().filter(m => m.company === c.id);
       return { key: c.id, co: c.id, img: c.leader, w: sz[0], h: sz[1], label: c.label, short: c.label, tags: [],
-        open: all.length, need: n.needs_approval, top: all[0]?.t.title, name: `${c.label} 대표` };
+        open: all.length + ms.length, need: n.needs_approval, top: all[0]?.t.title || (ms[0] && '📜 ' + ms[0].text), name: `${c.label} 대표` };
     });
   }
   const list = view === 'co' ? S.cfg.missions.map(m => [id, m.id]) : S.cfg.companies.map(c => [c.id, id]);
@@ -108,8 +115,8 @@ function cast() {
     const sz = (S.sizes[c.art] || {})[mi] || [260, 620];
     return { key: `${co}:${mi}`, co, mi, img: `assets/characters/${c.art}/${mi}.webp`, w: sz[0], h: sz[1],
       label: view === 'co' ? m.label : c.label, short: view === 'co' ? (SHORT[mi] || m.label) : c.label,
-      tags: h.accs.map(a => account(a)), open: h.open.length, need: h.need.length,
-      top: (h.need[0] || h.open[0])?.t.title, name: charName(co, mi) };
+      tags: h.accs.map(a => account(a)), open: h.open.length + h.memos.length, need: h.need.length,
+      top: (h.need[0] || h.open[0])?.t.title || (h.memos[0] && '📜 ' + h.memos[0].text), name: charName(co, mi) };
   });
 }
 
@@ -395,7 +402,7 @@ function openMemo(co, mi, t) {
   fillSelect($('#memoCo'), S.cfg.companies, co, '회사 없음');
   fillSelect($('#memoMi'), S.cfg.missions, mi, '임무 없음');
   $('#memoTitle').textContent = t ? `메모 · ${t.title}` : '메모 남기기';
-  $('#memoText').value = '';
+  $('#memoText').value = ''; $('#memoGuess').textContent = '';
   $('#memoDlg').showModal();
   setTimeout(() => $('#memoText').focus(), 60);
 }
@@ -406,11 +413,12 @@ $('#memoDlg').addEventListener('close', async () => {
   const created = nowKST();
   const id = created.replace(/\D/g, '').slice(0, 12).replace(/^(\d{8})/, '$1-') + '-' + Math.random().toString(36).slice(2, 6);
   const memo = { text: memoCtx?.t ? `[${memoCtx.t.title}] ${text}` : text, company: $('#memoCo').value || null,
-    mission: $('#memoMi').value || null, device: myDevice(), created_at: created, done: false };
-  if (S.mode === 'demo') { S.memos.unshift({ id, ...memo }); toast('메모를 남겼습니다 (예시 화면 · 저장 안 됨)', 2000); return render(); }
+    mission: $('#memoMi').value || guessMission(text) || 'other', device: myDevice(), created_at: created, done: false };
+  const who = memo.company && memo.mission ? `${company(memo.company)?.label || ''} ${charName(memo.company, memo.mission)}(${mission(memo.mission)?.label}) 담당으로 배정했습니다` : '메모를 남겼습니다';
+  if (S.mode === 'demo') { S.memos.unshift({ id, ...memo }); toast(who + ' (예시 화면 · 저장 안 됨)', 2600); return render(); }
   await withBusy(async () => {
     await S.store.put(`memos/${id}.json`, memo, `deck: 메모 — ${text.slice(0, 40)}`);
-    syncFromCache(); toast('메모를 GitHub에 저장했습니다');
+    syncFromCache(); toast(who + ' · GitHub에 저장됨', 2600);
   });
 });
 function renderMemoList() {
@@ -637,6 +645,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.closest('[data-dlg-close]')) return t.closest('dialog').close();
+  if (t.closest('[data-quickmemo]')) { const co = S.route.view === 'co' ? S.route.id : (S.route.sel || '').split(':')[0] || ''; const mi = S.route.view === 'mission' ? S.route.id : ''; openMemo(co, mi, null); return $('#memoMic').click(); }
   if (t.closest('[data-newmemo]')) { $('#memosDlg').close(); const [co, mi] = (S.route.sel || '').split(':'); return openMemo(S.route.view === 'co' ? S.route.id : co, mi, null); }
   const mf = t.closest('[data-mf]'); if (mf) { S.memoFilter = mf.dataset.mf; return renderMemoList(); }
   const md = t.closest('[data-memodone]'); if (md) return toggleMemo(md.dataset.memodone);
@@ -644,6 +653,23 @@ document.addEventListener('click', e => {
   if (t.closest('#back')) return go('hall');
 });
 $('#regText').addEventListener('input', checkRegister);
+$('#memoText').addEventListener('input', () => {
+  const g = !$('#memoMi').value && guessMission($('#memoText').value);
+  $('#memoGuess').textContent = g ? `→ 자동 배정: ${mission(g).label} (${charName($('#memoCo').value, g)})` : '';
+});
+let rec = null;
+$('#memoMic').addEventListener('click', () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('이 브라우저는 바로 받아쓰기를 못 합니다 — 키보드의 🎤 버튼을 눌러 말하세요', 3200);
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = false; rec.continuous = true;
+  const base = $('#memoText').value; let said = '';
+  $('#memoMic').classList.add('on');
+  rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(' '); $('#memoText').value = (base ? base + ' ' : '') + said; $('#memoText').dispatchEvent(new Event('input')); };
+  rec.onerror = e => toast('받아쓰기 오류: ' + e.error, 2600);
+  rec.onend = () => { rec = null; $('#memoMic').classList.remove('on'); };
+  rec.start();
+});
 $('#regGo').addEventListener('click', doRegister);
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 

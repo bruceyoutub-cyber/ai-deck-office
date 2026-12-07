@@ -23,6 +23,7 @@
     <div class="house"><h1 id="title">AI DECK</h1><p id="sub"></p></div>
     <div class="tally" id="tally"></div>
     <div class="tools">
+      <button class="tool" data-quickmemo title="음성·글 메모 (담당 자동 배정)">🎤</button>
       <button class="tool" data-open="memos" title="메모 목록">📜<em id="memoCount"></em></button>
       <button class="tool" data-open="reg" title="AI 결과 붙여넣기 등록">＋</button>
       <button class="tool" data-open="set" title="GitHub 연결 설정">⚙<i id="connDot"></i></button>
@@ -48,9 +49,10 @@
     <h2 id="memoTitle">메모 남기기</h2>
     <div class="fld2">
       <label>회사<select id="memoCo"></select></label>
-      <label>임무<select id="memoMi"></select></label>
+      <label>임무 (비우면 자동)<select id="memoMi"></select></label>
     </div>
-    <textarea id="memoText" rows="4" placeholder="AI에게 전할 말이나 나중에 볼 메모 (비밀번호·키·고객 개인정보는 쓰지 마세요)"></textarea>
+    <div class="mic"><textarea id="memoText" rows="4" placeholder="말하거나 적으세요. 임무를 비워 두면 내용을 보고 담당 캐릭터를 자동으로 정합니다. (비밀번호·키·고객 개인정보는 쓰지 마세요)"></textarea><button type="button" class="micb" id="memoMic" title="음성으로 받아쓰기">🎤</button></div>
+    <div class="hint" id="memoGuess"></div>
     <div class="acts"><button class="btn" value="cancel">취소</button><button class="btn go" value="ok">남기기</button></div>
   </form>
 </dialog>

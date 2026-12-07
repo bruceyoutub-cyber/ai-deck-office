@@ -225,6 +225,10 @@ body.busy{cursor:progress}body.busy .sb,body.busy .btn{pointer-events:none;opaci
   .acts.three{grid-template-columns:1fr 1fr}.acts.three .go{grid-column:1/-1}
   .dlg{padding:16px}
 }
+.mic{position:relative}.mic textarea{padding-right:54px}
+.micb{position:absolute;right:8px;bottom:10px;width:40px;height:40px;border-radius:50%;background:#e2bf7a26;border:1px solid #e2bf7a66;font-size:18px}
+.micb.on{background:#ff5a4a;border-color:#ff5a4a;animation:aura 1s ease-in-out infinite}
+#memoGuess{color:var(--gold);margin:6px 0 0;min-height:1em}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
 }
